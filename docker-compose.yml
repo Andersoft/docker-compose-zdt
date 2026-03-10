@@ -1,0 +1,33 @@
+services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - "--api.insecure=true"      # Dashboard for debugging
+      - "--providers.docker=true"  # Listen to Docker events
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"                # Dashboard Port
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro # Critical for health detection
+
+  api:
+    build: .
+    environment:
+      - VERSION=13.0.0
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+    labels:
+      - "traefik.http.routers.myapi.rule=Host(`localhost`)"
+      - "traefik.http.services.myapi.loadbalancer.server.port=3000"
+      # This label tells Traefik to wait for the Docker Healthcheck:
+      - "traefik.http.services.myapi.loadbalancer.healthcheck.interval=2s"
+    deploy:
+      # While Compose standalone ignores 'order', Traefik makes the 
+      # manual 'scale' method work perfectly.
+      replicas: 1
